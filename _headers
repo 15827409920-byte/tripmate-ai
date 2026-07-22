@@ -1,0 +1,17 @@
+# EdgeOne Pages / Netlify 风格的响应头配置
+# 目标：HTML 和 JS 不做长缓存，确保用户每次拿到最新代码
+
+/*.html
+  Cache-Control: no-cache, must-revalidate
+
+/
+  Cache-Control: no-cache, must-revalidate
+
+/js/*
+  Cache-Control: no-cache, must-revalidate
+
+/*.js
+  Cache-Control: no-cache, must-revalidate
+
+/styles.css
+  Cache-Control: no-cache, must-revalidate

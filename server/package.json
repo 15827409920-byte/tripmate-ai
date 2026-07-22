@@ -1,0 +1,14 @@
+{
+  "name": "tripmate-scraper",
+  "version": "1.0.0",
+  "description": "TripMate 机票抓取后端 · 通过 CDP 接管本机真实 Chrome 抓携程航班",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "chrome": "node launch-chrome.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

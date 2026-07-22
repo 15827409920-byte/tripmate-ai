@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TripMate · 你的AI旅行助手</title>
+  <meta name="description" content="基于真实种草内容的AI旅行决策助手：粘贴笔记一键生成行程、多平台比价、AI对话规划、Memory驱动个性化。" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+SC:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Noto Sans SC', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            ink: {
+              50: '#f6f7f9',
+              100: '#eceef2',
+              200: '#d5dae2',
+              300: '#b0b8c6',
+              400: '#818da2',
+              500: '#606d86',
+              600: '#4c576d',
+              700: '#3d4658',
+              800: '#333a49',
+              900: '#1c2028',
+              950: '#0f1218',
+            },
+            brand: {
+              50: '#fff8ec',
+              100: '#ffefd0',
+              200: '#ffdc9c',
+              300: '#ffc25e',
+              400: '#ffa42b',
+              500: '#ff8a08',
+              600: '#e26a00',
+              700: '#bb4d05',
+              800: '#953d0c',
+              900: '#79340d',
+            },
+            accent: {
+              500: '#0ea5a6',
+              600: '#088585',
+            },
+          },
+          boxShadow: {
+            soft: '0 6px 24px -12px rgba(15, 18, 24, 0.18)',
+            card: '0 12px 40px -20px rgba(15, 18, 24, 0.22)',
+          },
+        },
+      },
+    };
+  </script>
+</head>
+<body class="min-h-screen bg-ink-50 font-sans text-ink-900 antialiased">
+  <!-- Layout Shell -->
+  <div id="app">
+    <!-- Top Nav -->
+    <header id="topbar" class="sticky top-0 z-40 border-b border-ink-100 bg-white/80 backdrop-blur">
+      <div class="mx-auto flex h-14 max-w-7xl items-center justify-between px-4">
+        <a href="#/" class="flex items-center gap-2">
+          <span class="grid h-8 w-8 place-items-center rounded-lg bg-gradient-to-br from-brand-400 to-brand-600 text-white shadow-soft">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 22l20-10L2 2v8l14 2-14 2z"/></svg>
+          </span>
+          <span class="text-lg font-bold tracking-tight">TripMate</span>
+          <span class="hidden sm:inline text-xs text-ink-400 -mt-0.5">/ AI 旅行助手</span>
+        </a>
+        <nav class="hidden md:flex items-center gap-1 text-sm">
+          <a data-nav="/discover" class="nav-link">发现</a>
+          <a data-nav="/assistant" class="nav-link">助手</a>
+          <a data-nav="/trips" class="nav-link">我的行程</a>
+          <a data-nav="/import" class="nav-link">笔记导入</a>
+          <a data-nav="/compare" class="nav-link">比价</a>
+          <a data-nav="/profile" class="nav-link">我的</a>
+        </nav>
+        <div class="flex items-center gap-2">
+          <button id="btn-settings" class="rounded-lg border border-ink-200 bg-white px-3 py-1.5 text-xs font-medium text-ink-700 hover:bg-ink-50" title="AI 设置">
+            ⚙︎ 设置
+          </button>
+          <button id="btn-mobile-menu" class="md:hidden rounded-lg border border-ink-200 bg-white p-1.5">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+          </button>
+        </div>
+      </div>
+      <!-- mobile menu -->
+      <div id="mobile-menu" class="hidden border-t border-ink-100 bg-white md:hidden">
+        <div class="mx-auto grid max-w-7xl grid-cols-3 gap-1 p-2 text-xs">
+          <a data-nav="/discover" class="nav-link text-center">发现</a>
+          <a data-nav="/assistant" class="nav-link text-center">助手</a>
+          <a data-nav="/trips" class="nav-link text-center">我的行程</a>
+          <a data-nav="/import" class="nav-link text-center">笔记导入</a>
+          <a data-nav="/compare" class="nav-link text-center">比价</a>
+          <a data-nav="/profile" class="nav-link text-center">我的</a>
+        </div>
+      </div>
+    </header>
+
+    <!-- Route Outlet -->
+    <main id="route" class="mx-auto max-w-7xl px-4 py-6 md:py-8"></main>
+
+    <footer class="mx-auto max-w-7xl px-4 py-8 text-center text-xs text-ink-400">
+      TripMate · 基于真实种草的 AI 旅行助手 · 数据存于本地浏览器
+    </footer>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settings-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-ink-900/40 p-4">
+    <div class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-card">
+      <div class="mb-4 flex items-center justify-between">
+        <h3 class="text-lg font-semibold">AI 服务配置</h3>
+        <button data-close-modal class="text-ink-400 hover:text-ink-700">✕</button>
+      </div>
+      <p class="mb-4 text-sm text-ink-500">
+        本站直接从浏览器调用 AI。默认用 <a href="https://open.bigmodel.cn" target="_blank" class="text-brand-600 underline">智谱 GLM</a>（新用户送额度，<b>GLM-4.7-Flash 免费</b>）；也支持 <a href="https://platform.deepseek.com" target="_blank" class="text-brand-600 underline">DeepSeek</a>、Kimi、通义（均支持支付宝，无需境外卡）。选好“服务商”后地址与模型自动填好，只需贴 Key。
+      </p>
+      <div class="space-y-3 text-sm">
+        <div>
+          <label class="mb-1 block font-medium">服务商</label>
+          <select id="cfg-provider" class="w-full rounded-lg border border-ink-200 bg-white px-3 py-2">
+            <optgroup label="国内（支付宝可充值）">
+              <option value="zhipu">智谱 GLM · 推荐（新用户送额度）</option>
+              <option value="deepseek">DeepSeek（便宜、中文好）</option>
+              <option value="qwen">通义千问（阿里）</option>
+              <option value="kimi">Kimi（月之暗面 · 长文本强）</option>
+            </optgroup>
+            <optgroup label="海外">
+              <option value="openrouter">OpenRouter（一个 Key 兼容多模型）</option>
+              <option value="openai">OpenAI</option>
+            </optgroup>
+            <option value="custom">自定义 OpenAI 兼容接口</option>
+          </select>
+        </div>
+        <div id="cfg-base-row">
+          <label class="mb-1 block font-medium">Base URL</label>
+          <input id="cfg-base" class="w-full rounded-lg border border-ink-200 px-3 py-2 font-mono text-xs" placeholder="https://openrouter.ai/api/v1" />
+        </div>
+        <div>
+          <label class="mb-1 block font-medium">API Key</label>
+          <input id="cfg-key" type="password" class="w-full rounded-lg border border-ink-200 px-3 py-2 font-mono text-xs" placeholder="sk-or-v1-..." />
+          <p class="mt-1 text-xs text-ink-400">Key 仅存于你的浏览器 localStorage，不会上传到任何服务器。</p>
+        </div>
+        <div>
+          <label class="mb-1 block font-medium">模型</label>
+          <input id="cfg-model" class="w-full rounded-lg border border-ink-200 px-3 py-2 font-mono text-xs" placeholder="openai/gpt-4o-mini" />
+          <div id="cfg-model-presets" class="mt-2 flex flex-wrap gap-1"></div>
+          <p class="mt-2 text-xs text-ink-400">国内用户推荐 <b>DeepSeek Chat</b>：支付宝充值、便宜、中文效果好。切换上方“服务商”会自动填好对应地址和模型。</p>
+        </div>
+        <div class="flex items-center justify-between rounded-lg bg-ink-50 p-3">
+          <div>
+            <div class="font-medium">离线演示模式</div>
+            <div class="text-xs text-ink-500">未配置 Key 时自动启用，返回内置示例内容用于演示</div>
+          </div>
+          <label class="relative inline-flex cursor-pointer items-center">
+            <input id="cfg-demo" type="checkbox" class="peer sr-only" />
+            <div class="peer h-6 w-11 rounded-full bg-ink-200 after:absolute after:left-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-all after:content-[''] peer-checked:bg-brand-500 peer-checked:after:translate-x-full"></div>
+          </label>
+        </div>
+        <div>
+          <label class="mb-1 block font-medium">机票抓取后端地址（选填）</label>
+          <input id="cfg-scraper" class="w-full rounded-lg border border-ink-200 px-3 py-2 font-mono text-xs" placeholder="http://127.0.0.1:8787" />
+          <p class="mt-1 text-xs text-ink-400">填写后，机票比价会调用本地抓取服务拿携程真实数据；留空则用 AI 估算。启动方法见 server/README。</p>
+        </div>
+      </div>
+      <div id="cfg-test-result" class="mt-3 hidden rounded-lg px-3 py-2 text-xs"></div>
+      <div class="mt-6 flex items-center justify-between gap-2">
+        <button id="cfg-test" class="rounded-lg border border-ink-200 bg-white px-4 py-2 text-sm font-medium text-ink-700 hover:bg-ink-50">🔌 测试连接</button>
+        <div class="flex gap-2">
+          <button data-close-modal class="rounded-lg border border-ink-200 bg-white px-4 py-2 text-sm">取消</button>
+          <button id="cfg-save" class="rounded-lg bg-ink-900 px-4 py-2 text-sm font-medium text-white hover:bg-ink-700">保存</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="pointer-events-none fixed bottom-6 left-1/2 z-[60] hidden -translate-x-1/2 rounded-lg bg-ink-900 px-4 py-2 text-sm text-white shadow-card"></div>
+
+  <!-- Scripts (ES modules) -->
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+# 依赖与构建
+node_modules/
+server/node_modules/
+
+# EdgeOne 部署产物
+.edgeone/
+edgeone.json
+.env
+
+# 工作区内部数据（含记忆，不上传）
+.workbuddy/
+
+# 系统文件
+.DS_Store
+*.log
