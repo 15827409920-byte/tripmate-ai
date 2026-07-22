@@ -67,22 +67,124 @@ export async function chat(messages, opts = {}) {
     model: cfg.model,
     messages,
     temperature: opts.temperature ?? 0.7,
-    max_tokens: opts.max_tokens ?? 2000,
+    max_tokens: opts.max_tokens ?? 4000, // 调大，减少截断
     ...(opts.response_format ? { response_format: opts.response_format } : {}),
   };
 
-  const res = await fetch(`${cfg.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) {
-    const txt = await res.text();
-    throw new Error(friendlyError(res.status, txt, cfg));
+  const url = `${cfg.baseUrl.replace(/\/+$/, '')}/chat/completions`;
+
+  // 带超时 + 自动重试（对网络错误和 5xx/429 重试）
+  const maxRetries = opts.retries ?? 2;
+  let lastErr;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    const ctrl = new AbortController();
+    const timeoutMs = opts.timeout ?? 90000;
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal: ctrl.signal });
+      clearTimeout(timer);
+      if (!res.ok) {
+        const txt = await res.text();
+        // 5xx / 429 可重试
+        if ((res.status >= 500 || res.status === 429) && attempt < maxRetries) {
+          lastErr = new Error(friendlyError(res.status, txt, cfg));
+          await sleep(800 * (attempt + 1));
+          continue;
+        }
+        throw new Error(friendlyError(res.status, txt, cfg));
+      }
+      const data = await res.json();
+      const content = data.choices?.[0]?.message?.content || '';
+      const finish = data.choices?.[0]?.finish_reason;
+      return { content, raw: data, demo: false, truncated: finish === 'length' };
+    } catch (e) {
+      clearTimeout(timer);
+      if (e.name === 'AbortError') {
+        lastErr = new Error(`请求超时（${(opts.timeout ?? 90000) / 1000}秒）。模型响应慢或网络不稳，请重试，或换更快的模型（如 GLM-4.7-Flash）。`);
+      } else {
+        lastErr = e;
+      }
+      // 网络类错误重试
+      if (attempt < maxRetries && (e.name === 'AbortError' || /fetch|network|Failed/i.test(e.message))) {
+        await sleep(800 * (attempt + 1));
+        continue;
+      }
+      throw lastErr;
+    }
   }
-  const data = await res.json();
-  const content = data.choices?.[0]?.message?.content || '';
-  return { content, raw: data, demo: false };
+  throw lastErr;
+}
+
+/**
+ * 流式对话：边生成边通过 onDelta(text) 回调返回，大幅改善"等待感"。
+ * 返回完整文本。失败时回退到非流式 chat()。
+ */
+export async function chatStream(messages, { onDelta, ...opts } = {}) {
+  const cfg = getConfig();
+  if (!isAiReady()) {
+    await sleep(300);
+    const lastUser = [...messages].reverse().find(m => m.role === 'user')?.content || '';
+    const text = demoReply(lastUser, messages);
+    // 模拟流式
+    if (onDelta) for (const ch of text) { onDelta(ch); await sleep(6); }
+    return { content: text, demo: true };
+  }
+
+  const cleanKey = String(cfg.apiKey || '').trim().replace(/^["']|["']$/g, '').replace(/\s+/g, '');
+  const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${cleanKey}` };
+  if (cfg.provider === 'openrouter') { headers['HTTP-Referer'] = location.origin; headers['X-Title'] = 'TripMate'; }
+
+  const body = {
+    model: cfg.model,
+    messages,
+    temperature: opts.temperature ?? 0.7,
+    max_tokens: opts.max_tokens ?? 4000,
+    stream: true,
+  };
+  const url = `${cfg.baseUrl.replace(/\/+$/, '')}/chat/completions`;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), opts.timeout ?? 120000);
+
+  try {
+    const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal: ctrl.signal });
+    if (!res.ok || !res.body) {
+      clearTimeout(timer);
+      const txt = await res.text().catch(() => '');
+      // 流式失败 → 回退非流式
+      if (!res.ok) throw new Error(friendlyError(res.status, txt, cfg));
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let full = '';
+    let buf = '';
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      const lines = buf.split('\n');
+      buf = lines.pop() || '';
+      for (const line of lines) {
+        const t = line.trim();
+        if (!t || !t.startsWith('data:')) continue;
+        const payload = t.slice(5).trim();
+        if (payload === '[DONE]') continue;
+        try {
+          const json = JSON.parse(payload);
+          const delta = json.choices?.[0]?.delta?.content || '';
+          if (delta) { full += delta; onDelta && onDelta(delta); }
+        } catch (e) { /* 忽略不完整行 */ }
+      }
+    }
+    clearTimeout(timer);
+    return { content: full, demo: false };
+  } catch (e) {
+    clearTimeout(timer);
+    if (e.name === 'AbortError') throw new Error('请求超时。请重试或换更快的模型（GLM-4.7-Flash）。');
+    // 流式失败，回退非流式
+    const r = await chat(messages, opts);
+    if (onDelta && r.content) onDelta(r.content);
+    return r;
+  }
 }
 
 /**
@@ -94,12 +196,20 @@ export async function chatJson(messages, opts = {}) {
   // ensure final user message says to return JSON only
   withInstr.push({
     role: 'system',
-    content: '你必须只输出合法的 JSON（不带 markdown 代码块围栏），不要输出任何解释文字。',
+    content: '你必须只输出合法的 JSON（不带 markdown 代码块围栏），不要输出任何解释文字。保持 JSON 紧凑完整，务必闭合所有括号。',
   });
-  const { content, demo } = await chat(withInstr, { ...opts, response_format: { type: 'json_object' } });
+  const { content, demo, truncated } = await chat(withInstr, {
+    ...opts,
+    max_tokens: opts.max_tokens ?? 6000, // JSON 生成给足 token，避免截断
+    response_format: { type: 'json_object' },
+  });
   if (demo) return { data: opts.demoData || {}, demo: true };
   const parsed = extractJson(content);
-  return { data: parsed, demo: false, raw: content };
+  // 解析失败且有兜底数据 → 用兜底（避免整个功能崩）
+  if ((!parsed || parsed._raw) && opts.demoData) {
+    return { data: opts.demoData, demo: false, fallback: true, truncated };
+  }
+  return { data: parsed, demo: false, raw: content, truncated };
 }
 
 function extractJson(text) {
@@ -110,7 +220,49 @@ function extractJson(text) {
   // try to find first {...}
   const m = cleaned.match(/\{[\s\S]*\}/);
   if (m) { try { return JSON.parse(m[0]); } catch (e) {} }
+  // 尝试修复被截断的 JSON：补齐未闭合的括号/引号
+  const repaired = tryRepairJson(cleaned);
+  if (repaired) return repaired;
   return { _raw: text };
+}
+
+// 修复被 max_tokens 截断的 JSON：截到最后一个完整结构并补齐括号
+function tryRepairJson(s) {
+  let str = s.indexOf('{') >= 0 ? s.slice(s.indexOf('{')) : s;
+  // 去掉尾部不完整的片段（最后一个逗号之后）
+  // 统计需要补齐的括号
+  let inStr = false, esc = false, depthObj = 0, depthArr = 0;
+  let lastSafe = -1;
+  for (let i = 0; i < str.length; i++) {
+    const c = str[i];
+    if (esc) { esc = false; continue; }
+    if (c === '\\') { esc = true; continue; }
+    if (c === '"') { inStr = !inStr; continue; }
+    if (inStr) continue;
+    if (c === '{') depthObj++;
+    else if (c === '}') depthObj--;
+    else if (c === '[') depthArr++;
+    else if (c === ']') depthArr--;
+    // 记录一个"安全截断点"：完整键值对结束
+    if ((c === '}' || c === ']') && depthObj >= 0 && depthArr >= 0) lastSafe = i;
+  }
+  // 若在字符串中间被截断，回退到 lastSafe
+  let core = inStr && lastSafe > 0 ? str.slice(0, lastSafe + 1) : str;
+  // 重新计算需补齐的括号
+  inStr = false; esc = false; depthObj = 0; depthArr = 0;
+  for (let i = 0; i < core.length; i++) {
+    const c = core[i];
+    if (esc) { esc = false; continue; }
+    if (c === '\\') { esc = true; continue; }
+    if (c === '"') { inStr = !inStr; continue; }
+    if (inStr) continue;
+    if (c === '{') depthObj++; else if (c === '}') depthObj--;
+    else if (c === '[') depthArr++; else if (c === ']') depthArr--;
+  }
+  // 去掉可能的尾逗号
+  core = core.replace(/,\s*$/, '');
+  let fixed = core + ']'.repeat(Math.max(0, depthArr)) + '}'.repeat(Math.max(0, depthObj));
+  try { return JSON.parse(fixed); } catch (e) { return null; }
 }
 
 // ---- High-level helpers ----

@@ -1,5 +1,5 @@
 // ========== AI Assistant page ==========
-import { chat, chatJson, buildSystemPrompt } from '../ai.js';
+import { chat, chatStream, chatJson, buildSystemPrompt } from '../ai.js';
 import { getConversation, saveConversation, clearConversation, getMemory, saveMemory, updateMemory, isAiReady } from '../store.js';
 import { md, toast, escapeHtml } from '../ui.js';
 import { navigate } from '../router.js';
@@ -98,9 +98,12 @@ export function renderAssistant(el) {
   }
   renderMessages(log, conv.messages);
 
+  let sending = false;
   const send = async () => {
+    if (sending) return; // 防止重复发送
     const text = input.value.trim();
     if (!text) return;
+    sending = true; btnSend.disabled = true;
     input.value = ''; autosize(input);
     conv.messages.push({ role: 'user', content: text, ts: Date.now() });
     saveConversation(conv);
@@ -111,12 +114,30 @@ export function renderAssistant(el) {
         { role: 'system', content: buildSystemPrompt() },
         ...conv.messages.filter(m => m.role !== 'system').map(m => ({ role: m.role, content: m.content })),
       ];
-      const { content } = await chat(msgs, { temperature: 0.7, max_tokens: 1500 });
-      typing.remove();
-      conv.messages.push({ role: 'assistant', content, ts: Date.now() });
+      // 流式：边生成边显示，消除"等待感"
+      let acc = '';
+      let bubble = null;
+      const { content } = await chatStream(msgs, {
+        temperature: 0.7,
+        max_tokens: 3000,
+        onDelta: (delta) => {
+          acc += delta;
+          if (!bubble) {
+            typing.remove();
+            bubble = document.createElement('div');
+            bubble.className = 'flex justify-start';
+            bubble.innerHTML = '<div class="chat-bubble bubble-ai"></div>';
+            log.appendChild(bubble);
+          }
+          bubble.querySelector('.chat-bubble').innerHTML = md(acc);
+          log.scrollTop = log.scrollHeight;
+        },
+      });
+      if (!bubble) typing.remove();
+      const finalText = content || acc;
+      conv.messages.push({ role: 'assistant', content: finalText, ts: Date.now() });
       saveConversation(conv);
       renderMessages(log, conv.messages);
-      // 长期记忆：从对话中抽取新偏好（异步，不阻塞）
       extractAndLearn(text).then(changed => {
         if (changed) {
           el.querySelector('#pref-summary').innerHTML = renderPrefSummary(getMemory());
@@ -125,9 +146,11 @@ export function renderAssistant(el) {
       });
     } catch (e) {
       typing.remove();
-      conv.messages.push({ role: 'assistant', content: `❌ 出错了：${e.message}\n\n请检查右上角 **⚙︎ 设置** 中的 API Key/模型。`, ts: Date.now() });
+      conv.messages.push({ role: 'assistant', content: `❌ 出错了：${e.message}`, ts: Date.now() });
       saveConversation(conv);
       renderMessages(log, conv.messages);
+    } finally {
+      sending = false; btnSend.disabled = false;
     }
   };
 
