@@ -41,7 +41,9 @@ export function saveConfig(cfg) {
 }
 export function isAiReady() {
   const c = getConfig();
-  return !c.demoMode && c.apiKey && c.apiKey.length > 8;
+  // 只要填了有效 Key 就用真实 AI；demoMode 仅在"没填 Key"时作为演示开关，
+  // 不再因为这个开关没关而把已配置 Key 的用户挡在演示模式外。
+  return !!(c.apiKey && c.apiKey.trim().length > 8);
 }
 
 // ---- Memory ----

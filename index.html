@@ -150,15 +150,10 @@
           <div id="cfg-model-presets" class="mt-2 flex flex-wrap gap-1"></div>
           <p class="mt-2 text-xs text-ink-400">国内用户推荐 <b>DeepSeek Chat</b>：支付宝充值、便宜、中文效果好。切换上方“服务商”会自动填好对应地址和模型。</p>
         </div>
-        <div class="flex items-center justify-between rounded-lg bg-ink-50 p-3">
-          <div>
-            <div class="font-medium">离线演示模式</div>
-            <div class="text-xs text-ink-500">未配置 Key 时自动启用，返回内置示例内容用于演示</div>
-          </div>
-          <label class="relative inline-flex cursor-pointer items-center">
-            <input id="cfg-demo" type="checkbox" class="peer sr-only" />
-            <div class="peer h-6 w-11 rounded-full bg-ink-200 after:absolute after:left-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-all after:content-[''] peer-checked:bg-brand-500 peer-checked:after:translate-x-full"></div>
-          </label>
+        <input id="cfg-demo" type="checkbox" class="hidden" />
+        <div id="cfg-status" class="flex items-center gap-2 rounded-lg bg-ink-50 p-3 text-sm">
+          <span id="cfg-status-dot" class="h-2 w-2 rounded-full bg-ink-300"></span>
+          <span id="cfg-status-text" class="text-ink-500">填入有效 Key 后自动启用真实 AI；未填则为演示模式。</span>
         </div>
         <div>
           <label class="mb-1 block font-medium">机票抓取后端地址（选填）</label>

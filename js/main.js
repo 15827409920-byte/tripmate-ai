@@ -102,6 +102,7 @@ function setupSettings() {
     demoSwitch.checked = c.demoMode;
     scraperInp.value = c.scraperUrl || '';
     renderPresets(c.provider);
+    refreshStatus();
   };
 
   btn.addEventListener('click', () => { load(); openSettingsModal(); });
@@ -115,17 +116,33 @@ function setupSettings() {
     renderPresets(providerSel.value);
   });
 
+  // 实时状态显示：有效 Key → 绿色"真实 AI"，否则灰色"演示"
+  const statusDot = document.getElementById('cfg-status-dot');
+  const statusText = document.getElementById('cfg-status-text');
+  const refreshStatus = () => {
+    const key = keyInp.value.trim().replace(/^["']|["']$/g, '').replace(/\s+/g, '');
+    if (key.length > 8) {
+      if (statusDot) statusDot.className = 'h-2 w-2 rounded-full bg-green-500';
+      if (statusText) statusText.innerHTML = '<b class="text-green-700">已启用真实 AI</b> · 保存后即可对话/生成行程';
+    } else {
+      if (statusDot) statusDot.className = 'h-2 w-2 rounded-full bg-ink-300';
+      if (statusText) statusText.innerHTML = '<span class="text-ink-500">演示模式（未填 Key）· 填入有效 Key 后自动启用真实 AI</span>';
+    }
+  };
+  keyInp.addEventListener('input', refreshStatus);
+
   document.getElementById('cfg-save').addEventListener('click', () => {
+    const key = keyInp.value.trim().replace(/^["']|["']$/g, '').replace(/\s+/g, '');
     const cfg = {
       provider: providerSel.value,
       baseUrl: baseInp.value.trim() || providerDefaults[providerSel.value].baseUrl,
-      apiKey: keyInp.value.trim().replace(/^["']|["']$/g, '').replace(/\s+/g, ''),
+      apiKey: key,
       model: modelInp.value.trim() || providerDefaults[providerSel.value].model,
-      demoMode: demoSwitch.checked,
+      demoMode: !(key.length > 8), // 有 Key 自动关演示；无 Key 才演示
       scraperUrl: scraperInp.value.trim(),
     };
     saveConfig(cfg);
-    toast('已保存 · ' + (cfg.apiKey && !cfg.demoMode ? 'AI 已连接' : '演示模式'));
+    toast('已保存 · ' + (key.length > 8 ? '✅ 真实 AI 已启用' : '演示模式'));
     closeSettingsModal();
   });
 
